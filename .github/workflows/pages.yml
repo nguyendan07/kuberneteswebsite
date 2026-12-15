@@ -1,8 +1,8 @@
 name: Deploy Vietnamese site to GitHub Pages
 
 # This branch (vi-pages) contains only this workflow and tools/. The site source is NOT stored
-# here: every run clones kubernetes/website, merges the fork branches listed in MERGE_BRANCHES
-# on top, builds the Vietnamese segment and publishes it. Because this branch shares no files
+# here: every run clones kubernetes/website (or the repo/branch chosen in "Run workflow"), merges
+# the fork branches listed in MERGE_BRANCHES on top, builds the Vietnamese segment and publishes it. Because this branch shares no files
 # with upstream, syncing with kubernetes/website can never conflict here.
 #
 # One-time setup: Settings -> Pages -> Source: "GitHub Actions".
@@ -14,8 +14,16 @@ on:
     branches: [vi-pages]
   workflow_dispatch:
     inputs:
+      base_repo:
+        description: "Repository to build, owner/name. Empty = kubernetes/website. Your fork: nguyendan07/kuberneteswebsite"
+        required: false
+        default: ""
+      base_branch:
+        description: "Branch of base_repo to build. Empty = main"
+        required: false
+        default: ""
       merge_branches:
-        description: "Fork branches to merge onto upstream (space-separated). Empty = MERGE_BRANCHES below"
+        description: "Fork branches merged on top (space-separated). Empty = MERGE_BRANCHES below, 'none' = merge nothing"
         required: false
         default: ""
 
@@ -29,7 +37,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  UPSTREAM_URL: https://github.com/kubernetes/website.git
+  UPSTREAM_REPO: kubernetes/website
   UPSTREAM_BRANCH: main
   # Your unmerged work, applied on top of upstream. A branch that conflicts or no longer
   # exists is skipped with a warning; the site is still deployed.
@@ -48,11 +56,19 @@ jobs:
           ref: vi-pages
           path: pages-tools
 
-      - name: Clone upstream
+      - name: Clone the base (upstream by default)
+        env:
+          INPUT_REPO: ${{ github.event.inputs.base_repo }}
+          INPUT_BRANCH: ${{ github.event.inputs.base_branch }}
         run: |
-          git clone --filter=blob:none --no-checkout "$UPSTREAM_URL" site
-          git -C site checkout -q -B build "origin/$UPSTREAM_BRANCH"
-          git -C site log -1 --format='Upstream: %h %ad %s' --date=short
+          repo="${INPUT_REPO:-$UPSTREAM_REPO}"
+          branch="${INPUT_BRANCH:-$UPSTREAM_BRANCH}"
+          [[ $repo =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "::error::invalid base_repo: $repo"; exit 1; }
+          [[ $branch =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::invalid base_branch: $branch"; exit 1; }
+          git clone --filter=blob:none --no-checkout "https://github.com/$repo.git" site
+          git -C site checkout -q -B build "origin/$branch"
+          echo "### Base: $repo @ $branch" >> "$GITHUB_STEP_SUMMARY"
+          git -C site log -1 --format='%h %ad %s' --date=short | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Merge fork branches
         env:
@@ -60,6 +76,10 @@ jobs:
         working-directory: site
         run: |
           branches="${INPUT_BRANCHES:-$MERGE_BRANCHES}"
+          if [ "$branches" = none ]; then
+            echo "Merging nothing (merge_branches=none)"
+            exit 0
+          fi
           bash "$GITHUB_WORKSPACE/pages-tools/tools/merge_branches.sh" \
             "https://github.com/${{ github.repository }}.git" "$branches"
 

@@ -10,6 +10,19 @@ Mỗi lần chạy, workflow (`.github/workflows/pages.yml`):
 4. viết lại link để chạy được dưới đường dẫn con `/<repo>/` (`tools/rewrite_links.py`);
 5. triển khai lên Pages.
 
+## Chọn nội dung để triển khai
+
+Actions → "Deploy Vietnamese site to GitHub Pages" → Run workflow, điền (để trống = mặc định):
+
+| Muốn triển khai | base_repo | base_branch | merge_branches |
+|---|---|---|---|
+| Upstream `main` mới nhất kèm thay đổi của bạn (mặc định) | (trống) | (trống) | (trống) |
+| Upstream `main` thuần, không kèm gì | (trống) | (trống) | `none` |
+| `main` của fork | `nguyendan07/kuberneteswebsite` | `main` | `none` |
+| Đúng nhánh `001-clean-orphan-vi-pages` như hiện có | `nguyendan07/kuberneteswebsite` | `001-clean-orphan-vi-pages` | `none` |
+
+Lần chạy do push lên `vi-pages` luôn dùng mặc định.
+
 ## Thiết lập một lần
 
 Settings → Pages → Source: **GitHub Actions**.
