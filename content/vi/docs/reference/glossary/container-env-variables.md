@@ -1,7 +1,7 @@
 ---
 title: Biến môi trường trong Container
 id: container-env-variables
-full_link: /docs/concepts/containers/container-environment-variables/
+full_link: /docs/concepts/containers/container-environment/
 short_description: >
   Biến môi trường của container là một cặp Tên-Giá trị nhằm cung cấp những thông tin hữu ích vô trong những containers bên trong một Pod.
 

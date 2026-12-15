@@ -128,7 +128,7 @@ Events:
 ## {{% heading "whatsnext" %}}
 
 
-* Xem thêm về [Container environment](/docs/concepts/containers/container-environment-variables/).
+* Xem thêm về [Container environment](/docs/concepts/containers/container-environment/).
 * Kinh nghiệm thực hành 
   [gắn các trình xử lý vào các sự kiện trong lifecycle của Container](/docs/tasks/configure-pod-container/attach-handler-lifecycle-event/).
 

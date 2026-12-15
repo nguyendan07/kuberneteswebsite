@@ -4,6 +4,8 @@ reviewers:
 title: Các biến môi trường của Container
 content_type: concept
 weight: 20
+aliases:
+- /vi/docs/concepts/containers/container-environment-variables/
 ---
 
 <!-- overview -->

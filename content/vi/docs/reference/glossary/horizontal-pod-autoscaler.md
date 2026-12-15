@@ -1,7 +1,7 @@
 ---
 title: Tự động điều chỉnh Pod theo chiều ngang (Horizontal Pod Autoscaler)
 id: horizontal-pod-autoscaler
-full_link: /docs/tasks/run-application/horizontal-pod-autoscale/
+full_link: /docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/
 short_description: >
   Một tài nguyên API tự động điều chỉnh số lượng bản sao (replica) của pod dựa vào mức sử dụng CPU mục tiêu hoặc các chỉ số tùy chỉnh.
 

@@ -3,6 +3,9 @@ title: "Cài đặt các công cụ"
 description: Thiết lập các công cụ Kubernetes trên máy tính của bạn.
 weight: 10
 no_list: true
+aliases:
+- /vi/docs/tasks/tools/install-kubectl/
+- /vi/docs/tasks/tools/install-minikube/
 card:
   name: tasks
   weight: 20
