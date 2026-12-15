@@ -1,0 +1,139 @@
+name: Deploy Vietnamese site to GitHub Pages
+
+# This branch (vi-pages) contains only this workflow and tools/. The site source is NOT stored
+# here: every run clones kubernetes/website, merges the fork branches listed in MERGE_BRANCHES
+# on top, builds the Vietnamese segment and publishes it. Because this branch shares no files
+# with upstream, syncing with kubernetes/website can never conflict here.
+#
+# One-time setup: Settings -> Pages -> Source: "GitHub Actions".
+# Scheduled runs only work from the default branch, so rebuild with "Run workflow" or by
+# pushing to this branch (or make vi-pages the default branch and add a `schedule:` trigger).
+
+on:
+  push:
+    branches: [vi-pages]
+  workflow_dispatch:
+    inputs:
+      merge_branches:
+        description: "Fork branches to merge onto upstream (space-separated). Empty = MERGE_BRANCHES below"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  UPSTREAM_URL: https://github.com/kubernetes/website.git
+  UPSTREAM_BRANCH: main
+  # Your unmerged work, applied on top of upstream. A branch that conflicts or no longer
+  # exists is skipped with a warning; the site is still deployed.
+  MERGE_BRANCHES: "001-clean-orphan-vi-pages"
+  SEGMENT: vi
+  FALLBACK_ORIGIN: https://kubernetes.io
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out this branch (tools only)
+        uses: actions/checkout@v4
+        with:
+          ref: vi-pages
+          path: pages-tools
+
+      - name: Clone upstream
+        run: |
+          git clone --filter=blob:none --no-checkout "$UPSTREAM_URL" site
+          git -C site checkout -q -B build "origin/$UPSTREAM_BRANCH"
+          git -C site log -1 --format='Upstream: %h %ad %s' --date=short
+
+      - name: Merge fork branches
+        env:
+          INPUT_BRANCHES: ${{ github.event.inputs.merge_branches }}
+        working-directory: site
+        run: |
+          branches="${INPUT_BRANCHES:-$MERGE_BRANCHES}"
+          bash "$GITHUB_WORKSPACE/pages-tools/tools/merge_branches.sh" \
+            "https://github.com/${{ github.repository }}.git" "$branches"
+
+      - name: Read pinned tool versions from upstream
+        id: versions
+        working-directory: site
+        run: |
+          # Same extraction the upstream Makefile uses.
+          echo "hugo=$(grep ^HUGO_VERSION netlify.toml | tail -n 1 | cut -d '=' -f 2 | tr -d ' "\n')" >> "$GITHUB_OUTPUT"
+          echo "node=$(grep ^NODE_VERSION netlify.toml | tail -n 1 | cut -d '=' -f 2 | tr -d ' "\n')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.versions.outputs.node }}
+
+      - name: Install Hugo (extended, checksum verified)
+        env:
+          V: ${{ steps.versions.outputs.hugo }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 "https://github.com/gohugoio/hugo/releases/download/v$V/hugo_extended_${V}_linux-amd64.tar.gz"
+          curl -fsSL --retry 3 "https://github.com/gohugoio/hugo/releases/download/v$V/hugo_${V}_checksums.txt" \
+            | grep " hugo_extended_${V}_linux-amd64.tar.gz\$" | sha256sum -c -
+          mkdir hugo-bin && tar -xzf "hugo_extended_${V}_linux-amd64.tar.gz" -C hugo-bin hugo
+          echo "$RUNNER_TEMP/hugo-bin" >> "$GITHUB_PATH"
+
+      - name: Install theme (Docsy)
+        working-directory: site
+        env:
+          # npm 12 refuses git dependencies by default; allow only those declared in package.json.
+          NPM_CONFIG_ALLOW_GIT: root
+        run: npm ci --ignore-scripts
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build site
+        working-directory: site
+        env:
+          HUGO_ENABLEGITINFO: "false"
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          hugo version
+          # nonprod adds noindex headers, so this mirror does not compete with kubernetes.io.
+          hugo --environment nonprod --renderSegments "$SEGMENT" \
+            --baseURL "${BASE_URL%/}/" \
+            --destination "$GITHUB_WORKSPACE/public" --cleanDestinationDir
+
+      - name: Make the output work under the Pages sub-path
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: |
+          cd public
+          rm -f _redirects.base
+          touch .nojekyll
+          # Only the vi segment is built, so the site root has no page of its own.
+          printf '%s\n' '<!doctype html><meta charset=utf-8><meta http-equiv=refresh content="0; url=vi/"><link rel=canonical href=vi/><title>Kubernetes (Tiếng Việt)</title><a href=vi/>Kubernetes - Tiếng Việt</a>' > index.html
+          cd ..
+          python3 -I pages-tools/tools/rewrite_links.py public "$BASE_PATH" "$FALLBACK_ORIGIN"
+          size=$(du -sm public | cut -f1)
+          echo "Site size: ${size} MB (GitHub Pages limit: 1000 MB)"
+          [ "$size" -lt 1000 ] || { echo "::error::site exceeds the GitHub Pages size limit"; exit 1; }
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
