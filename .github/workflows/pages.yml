@@ -39,9 +39,10 @@ concurrency:
 env:
   UPSTREAM_REPO: kubernetes/website
   UPSTREAM_BRANCH: main
+  # 002 is based on 001, so merging 002 alone also brings in the orphan-page cleanup.
   # Your unmerged work, applied on top of upstream. A branch that conflicts or no longer
   # exists is skipped with a warning; the site is still deployed.
-  MERGE_BRANCHES: "001-clean-orphan-vi-pages"
+  MERGE_BRANCHES: "002-complete-vi-stub-pages"
   SEGMENT: vi
   FALLBACK_ORIGIN: https://kubernetes.io
 
@@ -51,7 +52,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out this branch (tools only)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: vi-pages
           path: pages-tools
@@ -91,7 +92,7 @@ jobs:
           echo "hugo=$(grep ^HUGO_VERSION netlify.toml | tail -n 1 | cut -d '=' -f 2 | tr -d ' "\n')" >> "$GITHUB_OUTPUT"
           echo "node=$(grep ^NODE_VERSION netlify.toml | tail -n 1 | cut -d '=' -f 2 | tr -d ' "\n')" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ steps.versions.outputs.node }}
 
@@ -115,7 +116,7 @@ jobs:
 
       - name: Configure Pages
         id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Build site
         working-directory: site
@@ -144,7 +145,7 @@ jobs:
           echo "Site size: ${size} MB (GitHub Pages limit: 1000 MB)"
           [ "$size" -lt 1000 ] || { echo "::error::site exceeds the GitHub Pages size limit"; exit 1; }
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: public
 
@@ -156,4 +157,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
