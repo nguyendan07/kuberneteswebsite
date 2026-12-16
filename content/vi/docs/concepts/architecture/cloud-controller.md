@@ -1,162 +1,139 @@
 ---
-title: Các khái niệm nền tảng của Cloud Controller Manager
+title: Cloud Controller Manager
 content_type: concept
 weight: 40
+theme_lock: light
 ---
 
 <!-- overview -->
 
-Khái niệm Cloud Controller Manager (CCM) (để tránh nhầm lẫn với bản binary build cùng tên) được định nghĩa riêng biệt để cho phép các bên cung cấp dịch vụ cloud và thành phần chính của Kubernetes phát triển độc lập với nhau. CCM chạy đồng thời với những thành phần khác thuộc máy chủ của một cluster như Controller Manager của Kubernetes, API server, và Scheduler. Nó cũng có thể đóng vai trò như một addon cho Kubernetes.
+{{< feature-state state="beta" for_k8s_version="v1.11" >}}
 
-Cloud Controller Manager này được thiết kế dựa trên cơ chế plugin nhằm cho phép các bên Cloud Provider có thể tích hợp với Kubernetes một cách dễ dàng thông qua các plugin này. Đã có những bản kế hoạch được thiết kế sẵn nhằm mục đích hỗ trợ những cloud provider thay đổi từ mô hình cũ sang mô hình mới đi chung với CCM.
+Các công nghệ hạ tầng cloud cho phép bạn chạy Kubernetes trên public, private và hybrid cloud.
+Kubernetes tin vào hạ tầng tự động hóa, điều khiển bằng API, không ghép nối chặt chẽ giữa các thành phần.
 
-Tài liệu này thảo luận về những khái niệm đằng sau một CCM và đưa ra những chi tiết về chức năng liên quan của nó.
+{{< glossary_definition term_id="cloud-controller-manager" length="all" prepend="Cloud-controller-manager:" >}}
 
-Dưới đây là kiến trúc của một Kubernetes cluster khi không đi cùng với Cloud Controller Manager:
-
-![Kiến trúc CCM Kube trước đây](/images/docs/pre-ccm-arch.png)
-
-
+Cloud-controller-manager được cấu trúc theo cơ chế plugin,
+cho phép các nhà cung cấp cloud khác nhau tích hợp nền tảng của họ với Kubernetes.
 
 <!-- body -->
 
 ## Thiết kế
 
-Trong sơ đồ trên, Kubernetes và nhà cung cấp dịch vụ cloud được tích hợp thông qua một số thành phần sau:
+![Các thành phần của Kubernetes](/images/docs/components-of-kubernetes.svg)
 
-- Kubelet
-- Kubernetes Controller Manager
-- Kubernetes API server
-
-CCM hợp nhất tất cả các logic phụ thuộc trên một nền tàng Cloud từ 3 thành phần trên để tạo thành một điểm tích hợp duy nhất với hệ thống Cloud. Sơ đồ kiến trúc khi đi kèm với CCM sẽ trở thành:
-
-![Kiến trúc CCM Kube hiện tại](/images/docs/post-ccm-arch.png)
-
-## Các thành phần của CCM
-
-Cloud Controller Manager phân nhỏ một số chức năng của Kubernetes controller manager (KCM) và chạy nó như một tiến trình tách biệt. Cụ thể hơn, nó phân nhỏ những controller trong Kubernetes Controller Manager phụ thuộc vào Cloud. Kubernetes Controller Manager sẽ có những controller nhỏ hơn:
-
-- Node controller
-- Volume controller
-- Route controller
-- Service controller
-
-Tại phiên bản 1.9, CCM thực hiện chạy những controller sau từ trong danh sách trên:
-
-- Node controller
-- Route controller
-- Service controller
+Cloud controller manager chạy trong control plane như một tập hợp các tiến trình được nhân bản
+(thường là các container trong Pod). Mỗi cloud-controller-manager triển khai
+nhiều {{< glossary_tooltip text="controller" term_id="controller" >}} trong một tiến trình duy nhất.
 
 {{< note >}}
-Volume controller được bỏ ra khỏi Cloud Controller Manager. Do độ phức tạp lớn ảnh hướng và sẽ tốn nhiều thời gian cũng như nhân lực không đáp ứng đủ cho việc tách hẳn tầng logic liên quan tới Volume từ những bên cung cấp dịch vụ, và quyết định cuối cùng là sẽ không triển khai quản lý Volume như một phần của CCM.
+Bạn cũng có thể chạy cloud controller manager như một
+{{< glossary_tooltip text="addon" term_id="addons" >}} của Kubernetes thay vì chạy như một phần
+của control plane.
 {{< /note >}}
 
-Kết hoạch ban đầu của dự án là hỗ trợ Volume sử dụng Cloud Controller Manager để áp dụng những Flex Volume linh hoạt nhằm dễ dàng tích hợp bổ sung thêm. Tuy nhiên, một giải pháp khác cũng đang được lên kế hoạch để thay thế Flex Volume được biết là CSI.
+## Các chức năng của Cloud controller manager {#functions-of-the-ccm}
 
-Sau khi xem xét về khía cạnh này, chúng tôi quyết định sẽ có một khoảng thời gian nghỉ trước khi CSI trở nên sẵn sàng cho việc sử dụng.
-
-## Chức năng của Cloud Controller Manager
-
-CCM thừa hưởng những tính năng của nó từ các thành phần trong Kubernetes phụ thuộc vào các Cloud Provider. Phần kế tiếp sẽ giới thiệu những thành phần này.
-
-### 1. Kubernetes Conntroller Manager
-
-Phần lớn các tính năng của CCM bắt nguồn từ Kubernetes controller manager. Như đã đề cập ở phần trước, CCM bao gồm:
-
-- Node controller
-- Route controller
-- Service controller
-
-#### Node controller
-
-Node controller có vai trò khởi tạo một Node bằng cách thu thập thông tin về những Node đang chạy trong cluster từ các cloud provider.
-
-Node controller sẽ thực hiện những chức năng sau:
-
-1. Khởi tạo một Node với các nhãn region/zone.
-2. Khởi tạo một Node với những thông tin được cung cấp từ cloud, ví dụ như loại máy và kích cỡ.
-3. Thu thập địa chỉ mạng của Node và hostname.
-4. Trong trường hợp một Node không có tín hiệu phản hồi, Node controller sẽ kiểm tra xem Node này có thực sự xóa khỏi hệ thống cloud hay chưa. Nếu Node đó không còn tồn tại trên cloud, controller sẽ xóa Node đó khỏi Kubernetes cluster.
-
-#### Route controller
-
-Route controller đóng vai trò cấu hình định tuyến trong nằm trong hệ thống cloud để các container trên các Node khác nhau trong Kubernetes cluster có thể giao tiếp với nhau. Route controller hiện chỉ đáp ứng được cho các Google Compute Engine cluster.
-
-#### Service controller
-
-Service controller lắng nghe các sự kiện tạo mới, cập nhật và xoá bỏ một service. Dựa trên trạng thái hiện tại của các vụ trên Kubernetes, nó cấu hình các dịch vụ cân bằng tải trên cloud (như ELB của AWS, Google Load Balancer, hay Oracle Cloud Infrastructure LB) nhằm phản ánh trạng thái của các Service trên Kubernetes. Ngoài ra, nó đảm bảo những service backends cho các dịch vụ cần bằng tải trên cloud được cập nhật
-
-### 2. Kubelet
-
-Node controller bao gồm một số tính năng phụ thuộc vào tầng cloud của Kubelet. Trước khi có CCM, Kubelet đảm nhận vai trò khởi tạo một Node với thông tin chi tiết từ cloud như địa chỉ IP, region hay instance type. Với CCM, vai trò này được CCM đảm nhận thay cho Kubelet.
-
-Với mô hình mới này, Kubelet sẽ khởi tạo một Node nhưng không đi kèm với những thông tin từ cloud. Tuy nhiên, nó sẽ thêm vào một dấu {{< glossary_tooltip term_id="taint" text="Taint" >}} để đánh dấu Node sẽ không được lập lịch cho tới khi CCM khởi tạo xong Node này với những thông tin cụ thể cung cấp từ Cloud, sau đó nó sẽ xóa những dấu chờ này.
-
-## Cơ chế Plugin
-
-CCM sử dụng interface trong ngôn ngữ Go cho phép triển khai trên bất kì hệ thống cloud nào cũng có thể plugged in. Cụ thể hơn, nó sử dụng CloudProvider Interface được định nghĩa ở [đây](https://github.com/kubernetes/cloud-provider/blob/9b77dc1c384685cb732b3025ed5689dd597a5971/cloud.go#L42-L62).
-
-Cách triển khai của bốn controller được nêu ở trên, và một số được thực hiện như giao diện chung cho các bên cung cấp dịch vụ cloud, sẽ ở trong lõi (core) của Kubernetes. Việc triển khai dành riêng cho từng cloud provider sẽ được xây dựng bên ngoài lõi (core) và triển khai các giao diện được xác định bên trong lõi.
-
-Để biết thêm chỉ tiết, xem [Cloud Controller Manager](/docs/tasks/administer-cluster/developing-cloud-controller-manager/).
-
-## Phân quyền
-
-Phần này sẽ phân nhỏ quyền truy cập cần có cho các API object cung cấp bởi CCM để thực hiện những hành động của nó.
+Các controller bên trong cloud controller manager bao gồm:
 
 ### Node controller
 
-Node controller chỉ hoạt động với các Node. Nó yêu cầu đầy đủ quyền truy cập bao gồm get, list, create, update, patch, watch, và delete một Node.
+Node controller chịu trách nhiệm cập nhật các đối tượng {{< glossary_tooltip text="Node" term_id="node" >}}
+khi các server mới được tạo trong hạ tầng cloud của bạn. Node controller lấy thông tin về các
+host đang chạy trong tenancy của bạn với cloud provider. Node controller thực hiện các chức năng sau:
 
-v1/Node:
+1. Cập nhật đối tượng Node với định danh duy nhất của server tương ứng, lấy từ API của cloud provider.
+1. Gắn annotation và label cho đối tượng Node với thông tin riêng của cloud, chẳng hạn như region
+   nơi node được triển khai và các tài nguyên (CPU, bộ nhớ, v.v.) mà nó có sẵn.
+1. Lấy hostname và các địa chỉ mạng của node.
+1. Xác minh tình trạng của node. Trong trường hợp một node không còn phản hồi, controller này kiểm tra với
+   API của cloud provider để xem server đã bị vô hiệu hóa / xóa / chấm dứt hay chưa.
+   Nếu node đã bị xóa khỏi cloud, controller sẽ xóa đối tượng Node khỏi Kubernetes
+   cluster của bạn.
 
-- Get
-- List
-- Create
-- Update
-- Patch
-- Watch
-- Delete
+Một số cách triển khai của cloud provider tách phần này thành một node controller và một
+node lifecycle controller riêng.
 
 ### Route controller
 
-Route controller lắng nghe sự kiện tạo ra các Node và cấu hình các Route tương ứng. Nó yêu cầu có quyền truy cập get tới các đối Node.
+Route controller chịu trách nhiệm cấu hình route trong cloud
+một cách phù hợp để các container trên các node khác nhau trong Kubernetes
+cluster của bạn có thể giao tiếp với nhau.
 
-v1/Node:
-
-- Get
+Tùy theo cloud provider, route controller cũng có thể cấp phát các khối
+địa chỉ IP cho mạng Pod.
 
 ### Service controller
 
-Service controller lắng nghe các sự kiện khởi tạo, cập nhật và xóa bỏ một Service và cấu hình những endpoint phù hợp.
+{{< glossary_tooltip text="Service" term_id="service" >}} tích hợp với các thành phần
+hạ tầng cloud như load balancer được quản lý, địa chỉ IP, lọc gói tin mạng
+và kiểm tra tình trạng của target. Service controller tương tác với các API của
+cloud provider của bạn để thiết lập load balancer và các thành phần hạ tầng khác
+khi bạn khai báo một tài nguyên Service cần đến chúng.
 
-Để truy cập các Service, nó cần quyền list, và watch. Để cập nhật Service, nó sẽ cần patch và update.
+## Phân quyền
 
-Để thiết lập các endpoint cho các Service, nó cần quyền create, list, get, watch, và update.
+Phần này phân tích quyền truy cập mà cloud controller manager cần
+trên các đối tượng API khác nhau để thực hiện các hoạt động của nó.
 
-v1/Service:
+### Node controller {#authorization-node-controller}
 
-- List
-- Get
-- Watch
-- Patch
-- Update
+Node controller chỉ làm việc với các đối tượng Node. Nó cần toàn quyền
+đọc và sửa đổi các đối tượng Node.
 
-### Các vấn đề khác
+`v1/Node`:
 
-Việc triển khai lõi của CCM yêu cầu cần có quyền tạo mới sự kiện và đảm bảo quyền thực thi một số hành động, nó cần có quyền tạo các Service Accounts
+- get
+- list
+- create
+- update
+- patch
+- watch
+- delete
 
-v1/Event:
+### Route controller {#authorization-route-controller}
 
-- Create
-- Patch
-- Update
+Route controller lắng nghe việc tạo đối tượng Node và cấu hình
+các route cho phù hợp. Nó cần quyền get đối với các đối tượng Node.
 
-v1/ServiceAccount:
+`v1/Node`:
 
-- Create
+- get
 
-Với RBAC ClusterRole, CCM cần có ClusterRole tối thiểu:
+### Service controller {#authorization-service-controller}
+
+Service controller lắng nghe các sự kiện **create**, **update** và **delete** của đối tượng Service và sau đó
+cấu hình load balancer cho các Service đó một cách phù hợp.
+
+Để truy cập các Service, nó cần quyền **list** và **watch**. Để cập nhật Service, nó cần quyền
+**patch** và **update** trên subresource `status`.
+
+`v1/Service`:
+
+- list
+- get
+- watch
+- patch
+- update
+
+### Các vấn đề khác {#authorization-miscellaneous}
+
+Phần triển khai lõi của cloud controller manager cần quyền tạo các đối tượng Event,
+và để đảm bảo hoạt động an toàn, nó cần quyền tạo ServiceAccount.
+
+`v1/Event`:
+
+- create
+- patch
+- update
+
+`v1/ServiceAccount`:
+
+- create
+
+ClusterRole {{< glossary_tooltip term_id="rbac" text="RBAC" >}} cho cloud
+controller manager trông như sau:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -164,78 +141,75 @@ kind: ClusterRole
 metadata:
   name: cloud-controller-manager
 rules:
-  - apiGroups:
-      - ""
-    resources:
-      - events
-    verbs:
-      - create
-      - patch
-      - update
-  - apiGroups:
-      - ""
-    resources:
-      - nodes
-    verbs:
-      - "*"
-  - apiGroups:
-      - ""
-    resources:
-      - nodes/status
-    verbs:
-      - patch
-  - apiGroups:
-      - ""
-    resources:
-      - services
-    verbs:
-      - list
-      - patch
-      - update
-      - watch
-  - apiGroups:
-      - ""
-    resources:
-      - serviceaccounts
-    verbs:
-      - create
-  - apiGroups:
-      - ""
-    resources:
-      - persistentvolumes
-    verbs:
-      - get
-      - list
-      - update
-      - watch
-  - apiGroups:
-      - ""
-    resources:
-      - endpoints
-    verbs:
-      - create
-      - get
-      - list
-      - watch
-      - update
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+  - update
+- apiGroups:
+  - ""
+  resources:
+  - nodes
+  verbs:
+  - '*'
+- apiGroups:
+  - ""
+  resources:
+  - nodes/status
+  verbs:
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - services
+  verbs:
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - services/status
+  verbs:
+  - patch
+  - update
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts
+  verbs:
+  - create
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumes
+  verbs:
+  - get
+  - list
+  - update
+  - watch
 ```
 
-## Các nhà cung cấp đã triển khai
 
-Sau đây là danh sách các nhà cung cấp dịch vụ cloud đã triển khai CCM:
+## {{% heading "whatsnext" %}}
 
-- [AWS](https://github.com/kubernetes/cloud-provider-aws)
-- [Azure](https://github.com/kubernetes/cloud-provider-azure)
-- [BaiduCloud](https://github.com/baidu/cloud-provider-baiducloud)
-- [DigitalOcean](https://github.com/digitalocean/digitalocean-cloud-controller-manager)
-- [GCP](https://github.com/kubernetes/cloud-provider-gcp)
-- [Linode](https://github.com/linode/linode-cloud-controller-manager)
-- [OpenStack](https://github.com/kubernetes/cloud-provider-openstack)
-- [Oracle](https://github.com/oracle/oci-cloud-controller-manager)
-- [TencentCloud](https://github.com/TencentCloud/tencentcloud-cloud-controller-manager)
+* [Quản trị Cloud Controller Manager](/docs/tasks/administer-cluster/running-cloud-controller/#running-cloud-controller-manager)
+  có hướng dẫn về chạy và quản lý cloud controller manager.
 
-## Quản lý Cluster
+* Để nâng cấp một control plane HA sang dùng cloud controller manager, xem
+  [Migrate Replicated Control Plane To Use Cloud Controller Manager](/docs/tasks/administer-cluster/controller-manager-leader-migration/).
 
-Hướng dẫn chi tiết cho việc cấu hình và chạy CCM được cung cấp tại [đây](/docs/tasks/administer-cluster/running-cloud-controller/#cloud-controller-manager).
+* Bạn muốn biết cách tự triển khai cloud controller manager của riêng mình, hoặc mở rộng một dự án hiện có?
 
-
+  - Cloud controller manager dùng các interface Go, cụ thể là interface `CloudProvider` được định nghĩa trong
+    [`cloud.go`](https://github.com/kubernetes/cloud-provider/blob/release-1.21/cloud.go#L42-L69)
+    từ [kubernetes/cloud-provider](https://github.com/kubernetes/cloud-provider) để cho phép
+    các triển khai từ bất kỳ cloud nào được cắm vào.
+  - Phần triển khai của các controller dùng chung được nêu trong tài liệu này (Node, Route và Service),
+    cùng với một số khung sườn và interface cloudprovider dùng chung, là một phần của lõi Kubernetes.
+    Các triển khai riêng cho từng cloud provider nằm ngoài lõi của Kubernetes và triển khai
+    interface `CloudProvider`.
+  - Để biết thêm thông tin về việc phát triển plugin,
+    xem [Developing Cloud Controller Manager](/docs/tasks/administer-cluster/developing-cloud-controller-manager/).

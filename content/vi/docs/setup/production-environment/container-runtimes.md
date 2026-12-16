@@ -13,7 +13,7 @@ vào mỗi node trong cluster để chạy Pod trên đó. Trang này mô tả n
 Kubernetes {{< skew currentVersion >}} yêu cầu bạn sử dụng một runtime nào đó
 đáp ứng với {{< glossary_tooltip term_id="cri" text="Container Runtime Interface">}} (CRI).
 
-Xêm [Các CRI phiên bản](#cri-versions) để biết thêm thông tin.
+Xem [Các phiên bản CRI được hỗ trợ](#cri-versions) để biết thêm thông tin.
 
 Trang này mô tả một cách sử dụng container runtime phổ biến với Kubernetes.
 
@@ -23,7 +23,7 @@ Trang này mô tả một cách sử dụng container runtime phổ biến với
 - [Mirantis Container Runtime](#mcr)
 
 {{< note >}}
-Kubernetes trước v1.24 tích hợp trực tiếp với Docker Engine bằng một thành phần gọi là _dockershim_. Tích hợp đó không còn là một phần của Kubernetes nữa (Xúa này được [thông báo](/blog/2020/12/08/kubernetes-1-20-release-announcement/#dockershim-deprecation) ở v1.20 release). Xem [Kiểm tra xem xúa của Dockershim có ảnh hưởng đến bạn không](/docs/tasks/administer-cluster/migrating-from-dockershim/check-if-dockershim-removal-affects-you/).
+Kubernetes trước v1.24 tích hợp trực tiếp với Docker Engine bằng một thành phần gọi là _dockershim_. Tích hợp đó không còn là một phần của Kubernetes nữa (Xúa này được [thông báo](/blog/2020/12/08/kubernetes-1-20-release-announcement/#dockershim-deprecation) ở v1.20 release). Bạn có thể đọc [Kiểm tra xem xúa của Dockershim có ảnh hưởng đến bạn không](/docs/tasks/administer-cluster/migrating-from-dockershim/check-if-dockershim-removal-affects-you/) để hiểu việc gỡ bỏ này có thể ảnh hưởng đến bạn như thế nào. Để tìm hiểu cách chuyển đổi khỏi dockershim, xem [Chuyển đổi từ dockershim](/docs/tasks/administer-cluster/migrating-from-dockershim/).
 
 Nếu bạn đang chạy một phiên bản Kubernetes khác với v{{< skew currentVersion >}}, hãy xem tài liệu của phiên bản đó.
 {{< /note >}}
@@ -56,7 +56,7 @@ sysctl net.ipv4.ip_forward
 
 ## cgroup drivers
 
-Linux sử dụng các control groups để giới hạn các tài nguyên được cấp phát cho các quy trình.
+Trên Linux, {{< glossary_tooltip text="control groups" term_id="cgroup" >}} được dùng để giới hạn các tài nguyên được cấp phát cho các quy trình.
 
 Cả {{< glossary_tooltip text="kubelet" term_id="kubelet" >}} và container runtime xuống nó cần giao tiếp với control groups để áp dụng [quản lý tài nguyên cho pods và containers](/docs/concepts/configuration/manage-resources-containers/)
 và thiết lập tài nguyên như cpu/memory requests và limits. Để giao tiếp với control groups, kubelet và container runtime cần sử dụng một *cgroup drivers*.
@@ -94,37 +94,30 @@ kind: KubeletConfiguration
 cgroupDriver: systemd
 ```
 
-{{< note >}}
-Từ v1.22 trở đi, khi tạo một cluster với kubeadm, nếu bạn không thiết lập `cgroupDriver` trong `KubeletConfiguration`, kubeadm sẽ mặc định nó thành `systemd`.
-{{< /note >}}
-
 Nếu bạn cấu hình `systemd` làm cgroup driver cho kubelet, bạn cũng phải cấu hình `systemd` làm cgroup driver cho container runtime. Hãy xem tài liệu của container runtime để biết hướng dẫn. Ví dụ:
 
 *  [containerd](#containerd-systemd)
 *  [CRI-O](#cri-o)
 
-Kubernetes được bật `KubeletCgroupDriverFromCRI` [feature gate](/docs/reference/command-line-tools-reference/feature-gates/) và một container runtime dùng được `RuntimeConfig` CRI RPC, kubelet sẽ tự động phát hiện được cgroup driver phù hợp từ runtime, và bỏ qua cài đặt `cgroupDriver` trong kubelet cấu hình.
+Kubernetes kỳ vọng bạn dùng một container runtime hỗ trợ `RuntimeConfig` CRI RPC. Nếu đúng như vậy, kubelet sẽ tự động phát hiện cgroup driver phù hợp từ runtime. Trước khi `RuntimeConfig` CRI RPC được định nghĩa, các phiên bản Kubernetes cũ thiết lập cgroup driver bằng tùy chọn `cgroupDriver` trong cấu hình kubelet.
 
-Tuy nhiên, các phiên bản cũ hơn của container runtimes (đạc biệt là containerd 1.y và dưới) không dùng dược `RuntimeConfig` CRI RPC, và có thể không phản hồi chính xác đến yêu cầu này. Do đó kubelet sẽ sử dụng tham số `--cgroup-driver` của riêng nó.
+Tuy nhiên, các phiên bản cũ hơn của container runtime (cụ thể là containerd 1.y trở xuống) không hỗ trợ `RuntimeConfig` CRI RPC và có thể không phản hồi đúng với truy vấn này, nên kubelet quay về dùng giá trị của tham số `--cgroup-driver` của chính nó.
 
-Trong Kubernetes 1.36, hành vi này sẽ bị loại bỏ, và các containerd phiên bản cũ sẽ bị lỗi với các kubelet mới hơn.
+Trong một bản phát hành Kubernetes tương lai, hành vi dự phòng này sẽ bị loại bỏ và các phiên bản containerd cũ sẽ bị lỗi với các kubelet mới hơn.
 
 {{< caution >}}
-Thay đổi cgroup driver của một Node đã tham gia một cluster là một hoạt động quan trọng. Nếu kubelet đã tạo các Pod bằng cách sử dụng các khái niệm của một cgroup driver, thay đổi container runtime sang một cgroup driver khác có thể dẫn đến lỗi khi cố gắng tạo lại sandbox của Pod cho các Pod đó. Khởi động lại kubelet không giải quyết được các lỗi này.
+Thay đổi cgroup driver của một Node đã tham gia một cluster là một hoạt động quan trọng. Nếu kubelet đã tạo các Pod bằng cách sử dụng các khái niệm của một cgroup driver, thay đổi container runtime sang một cgroup driver khác có thể dẫn đến lỗi khi cố gắng tạo lại sandbox của Pod cho các Pod đó. Khởi động lại kubelet có thể không giải quyết được các lỗi này.
 
 Nếu bạn có một hệ thống tự động, thay thế node bằng một node mới bằng cấu hình đã cập nhật, hoặc cài đặt lại node bằng cách sử dụng hệ thống tự động.
 {{< /caution >}}
 
-## Chuyển sang cgroup driver `systemd` trong các cluster được quản lý bởi kubeadm
+## Các phiên bản CRI được hỗ trợ {#cri-versions}
 
-Nếu bạn muốn chuyển sang cgroup driver `systemd` trong các cluster được quản lý bởi kubeadm, hãy theo [cấu hình một cgroup driver](/docs/tasks/administer-cluster/kubeadm/configure-cgroup-driver/).
-
-## Các CRI phiên bản #{cri-versions}
-
-Container runtime của bạn phải tương thích với ít nhất v1alpha2 của container runtime interface.
+Container runtime của bạn phải hỗ trợ phiên bản v1 của container runtime interface.
 
 Kubernetes [bắt đầu từ v1.26](/blog/2022/11/18/upcoming-changes-in-kubernetes-1-26/#cri-api-removal)
-_chỉ tác dụng_ với CRI API phiên bản v1. Nhưng nếu một container runtime không tác dụng với CRI API phiên bản v1, kubelet sẽ sử dụng (đã bị loại bỏ) CRI API phiên bản v1alpha2 thay vì đó.
+_chỉ hoạt động_ với CRI API phiên bản v1. Nếu một container runtime không hỗ trợ CRI API v1,
+kubelet sẽ không đăng ký thành một node.
 
 ## Container runtimes
 
@@ -177,8 +170,9 @@ Nếu bạn cài đặt containerd tử một package (ví sự, RPM hoạc `.de
 
 Bạn cần phải có hỗ trợ CRI để sử dụng containerd với Kubernetes. Hãy đảm bảo rằng `cri` không nằm trong danh sách `disabled_plugins` trong `/etc/containerd/config.toml`; nếu bạn đã thay đổi file này, hãy khởi động lại `containerd`.
 
-Nếu bạn gặp container lặp tuần hoàn sau cài đặt cluster ban đầu hoặc sau khi cài đặt CNI, hãy cân nhắc việc thiết lập lại cấu hình containerd`containerd config default > /etc/containerd/config.toml` as specified in
+Nếu bạn gặp container lặp tuần hoàn sau cài đặt cluster ban đầu hoặc sau khi cài đặt CNI, hãy cân nhắc việc thiết lập lại cấu hình containerd bằng `containerd config default > /etc/containerd/config.toml` như được nêu trong
 [getting-started.md](https://github.com/containerd/containerd/blob/main/docs/getting-started.md#advanced-topics)
+rồi thiết lập các tham số cấu hình đã nêu ở trên cho phù hợp.
 {{< /note >}}
 
 Nếu bạn áp dụng thay đổi này, hãy đảm bảo khởi động lại containerd:
@@ -187,17 +181,15 @@ Nếu bạn áp dụng thay đổi này, hãy đảm bảo khởi động lại 
 sudo systemctl restart containerd
 ```
 
-Khi sử dụng kubeadm, xin cấu hình [cgroup driver for kubelet](/docs/tasks/administer-cluster/kubeadm/configure-cgroup-driver/#configuring-the-kubelet-cgroup-driver).
-
-Trong Kubernetes v1.28, bạn có thể bật tính năng alpha tự động phát hiện cgroup driver như một tính năng. Xem thêm chi tiết tại [systemd cgroup driver](#systemd-cgroup-driver).
+Kubelet tự động phát hiện cgroup driver. Xem thêm chi tiết tại [systemd cgroup driver](#systemd-cgroup-driver).
 
 #### Thay đổi image sandbox (pause) {#override-pause-image-containerd}
 
-Trong [containerd config](https://github.com/containerd/containerd/blob/main/docs/cri/config.md), bạn có thể thay đổi image sandbox bằng cách thiết lập cấu hình sau:
+Trong [containerd config](https://github.com/containerd/containerd/blob/main/docs/cri/config.md), bạn có thể thay đổi image sandbox bằng cách thiết lập cấu hình sau. Cấu hình này dùng định dạng `version = 3` được giới thiệu trong containerd 2.0:
 
 ```toml
-[plugins."io.containerd.grpc.v1.cri"]
-  sandbox_image = "registry.k8s.io/pause:3.10"
+[plugins.'io.containerd.cri.v1.images'.pinned_images]
+  sandbox = 'registry.k8s.io/pause:3.10'
 ```
 
 Bạn có thể cần khởi động lại `containerd` khi bạn đã cập nhật file config: `systemctl restart containerd`.
@@ -220,7 +212,7 @@ cgroup_manager = "cgroupfs"
 
 Lưu ý cấu hình `conmon_cgroup` phải được thiết lập thành `pod`. Điều này thường cần thiết để đảm bảo cgroup driver của kubelet (thường được thực hiện bằng kubeadm) và CRI-O được đồng bộ.
 
-Trong Kubernetes v1.28, bạn có thể bật tính năng alpha tự động phát hiện cgroup driver như một tính năng. Xem thêm chi tiết tại [systemd cgroup driver](#systemd-cgroup-driver).
+Kubelet tự động phát hiện cgroup driver. Xem thêm chi tiết tại [systemd cgroup driver](#systemd-cgroup-driver).
 
 CRI socket của CRI-O mặc định là `/var/run/crio/crio.sock`.
 

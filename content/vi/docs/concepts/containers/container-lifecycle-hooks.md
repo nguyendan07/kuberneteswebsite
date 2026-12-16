@@ -3,7 +3,7 @@ reviewers:
 - huynguyennovem
 title: Container Lifecycle Hooks
 content_type: concept
-weight: 30
+weight: 40
 ---
 
 <!-- overview -->
@@ -30,8 +30,16 @@ Có 2 hooks được cung cấp cho các Containers:
 `PostStart`
 
 Hook này thực thi ngay sau khi một container được tạo mới.
-Tuy nhiên, không có gì đảm bảo rằng hook này sẽ thực thi trước container ENTRYPOINT.
+Nó chạy **đồng thời** với `ENTRYPOINT` của container (tiến trình chính),
+nghĩa là hook có thể chạy trước, trong hoặc sau khi tiến trình chính khởi động.
+
 Không có tham số nào được truyền cho trình xử lý (handler).
+
+{{< note >}}
+Mặc dù hook chạy đồng thời với tiến trình của container,
+nó có thể làm trì hoãn việc cập nhật trạng thái container;
+container có thể chưa chuyển sang `Running` cho đến khi hook hoàn thành.
+{{< /note >}}
 
 `PreStop`
 
@@ -40,7 +48,15 @@ Thời gian gia hạn chấm dứt của Pod bắt đầu trước khi hook `Pre
 Không có tham số nào được truyền cho trình xử lý (handler).
 
 Xem thêm chi tiết về hành vi chấm dứt (termination behavior) tại
-[Termination of Pods](/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination).
+[Termination of Pods](/docs/concepts/workloads/pods/pod-termination/).
+
+`StopSignal`
+
+StopSignal lifecycle có thể được dùng để định nghĩa tín hiệu dừng sẽ được gửi tới container khi nó bị dừng.
+Nếu bạn thiết lập giá trị này, nó sẽ ghi đè mọi chỉ thị `STOPSIGNAL` được định nghĩa trong image của container.
+
+Xem mô tả chi tiết hơn về hành vi chấm dứt với tín hiệu dừng tùy chỉnh tại
+[Stop Signals](/docs/concepts/workloads/pods/pod-termination/#pod-termination-stop-signals).
 
 ### Các cách thực hiện Hook handler (Hook handler implementations)
 
@@ -50,26 +66,20 @@ Có 3 loại hook handler có thể được triển khai cho các Containers:
 * Exec - Thực thi một lệnh cụ thể, như là `pre-stop.sh` trong cgroups và namespaces của Container.
 Tài nguyên được sử dụng bởi lệnh được tính vào Container.
 * HTTP - Thực thi một HTTP request với một endpoint cụ thể trên Container.
-* Sleep - Dừng container trong một khoảng thời gian. Đây là tính năng đang ở
-beta-level, được tự động bật bởi `PodLifecycleSleepAction`
-  [feature gate](/docs/reference/command-line-tools-reference/feature-gates/).
-
-{{< note >}}
-Tính năng beta `PodLifecycleSleepActionAllowZero` được bật mặc định từ bản v1.33.
-Tính năng này cho phép bạn thiết lập thời gian sleep là 0 giây (hay không thực hiện hành động
-nào) cho các hooks Sleep lifecycle của bạn.
-{{< /note >}}
+* Sleep - Dừng container trong một khoảng thời gian.
 
 ### Thực thi hook handler (Hook handler execution)
 
 Khi một hook quản lý Container lifecycle được gọi,
 hệ thống quản lý Kubernetes thực thi trình xử lý (handler) dựa trên hành động của hook.
-`httpGet`, `tcpSocket` ([deprecated](/docs/reference/generated/kubernetes-api/v1.31/#lifecyclehandler-v1-core)) và `sleep` được thực thi bởi tiến trình kubelet, còn `exec` được thực thi trong container.
+`httpGet`, `tcpSocket` ([deprecated](/docs/reference/generated/kubernetes-api/v1.35/#lifecyclehandler-v1-core)) và `sleep` được thực thi bởi tiến trình kubelet, còn `exec` được thực thi trong container.
 
 Lời gọi hook `PostStart` handler được khởi tạo khi một container được tạo,
 nghĩa là container ENTRYPOINT và hook `PostStart` được kích hoạt đồng thời.
-Tuy nhiên, nếu hook `PostStart` mất quá nhiều thời gian để chạy hoặc bị treo,
-container không thể chuyển sang trạng thái `running`.
+(Điều này có nghĩa là thường không hợp lý khi dùng HTTP hook cho `PostStart`, vì không có gì đảm bảo
+tiến trình của container đã khởi động hoàn toàn khi hook chạy.)
+Nếu hook `PostStart` mất quá nhiều thời gian để chạy hoặc bị treo,
+nó có thể ngăn container chuyển sang trạng thái `running`.
 
 Các hooks `PreStop` không được thực thi bất đồng bộ với tín hiệu dừng Container; hook phải được hoàn thành thực thi trước khi tín hiệu TERM được gửi.
 Nếu hook `PreStop` bị treo khi thực thi, Pod phase ở trạng thái `Terminating` và tiếp tục cho tới khi bị chấm dứt sau `terminationGracePeriodSeconds` hết hạn. Khoảng thời gian gia hạn này bằng tổng thời gian mà cả hook `PreStop` thực thi và Container dừng lại một cách bình thường.
@@ -103,7 +113,7 @@ Nếu một handler thất bại vì lí do nào đó, nó sẽ broadcast một 
 Đối với `PostStart`, đây là event `FailedPostStartHook`,
 và đối với `PreStop`, đây là event `FailedPreStopHook`.
 Để tự tạo ra một event lỗi `FailedPostStartHook`, bạn có thể điều chỉnh file
-[lifecycle-events.yaml](https://raw.githubusercontent.com/kubernetes/website/main/content/en/examples/pods/lifecycle-events.yaml)
+[lifecycle-events.yaml](https://k8s.io/examples/pods/lifecycle-events.yaml)
 để thay đổi lệnh postStart thành "badcommand" và áp dụng nó.
 Dưới đây là một số ví dụ output của events từ việc chạy lệnh `kubectl describe pod
 lifecycle-demo`:
