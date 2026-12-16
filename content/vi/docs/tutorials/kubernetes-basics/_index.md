@@ -9,11 +9,8 @@ card:
   weight: 20
   title: Hướng dẫn những điều cơ bản
 aliases:
-- /vi/docs/tutorials/kubernetes-basics/create-cluster/cluster-intro/
 - /vi/docs/tutorials/kubernetes-basics/create-cluster/cluster-interactive/
-- /vi/docs/tutorials/kubernetes-basics/deploy-app/deploy-intro/
 - /vi/docs/tutorials/kubernetes-basics/deploy-app/deploy-interactive/
-- /vi/docs/tutorials/kubernetes-basics/explore/explore-intro/
 - /vi/docs/tutorials/kubernetes-basics/explore/explore-interactive/
 ---
 
@@ -46,10 +43,40 @@ về điều phối container, kết hợp với những ý tưởng tốt nhấ
 <!-- For translators, translate only the values of the 'alt' and 'title' keys -->
 {{< tutorials/modules >}}
   {{< tutorials/module
+      path="/docs/tutorials/kubernetes-basics/create-cluster/cluster-intro/"
+      image="/docs/tutorials/kubernetes-basics/public/images/module_01.svg?v=1469803628347"
+      alt="Mô-đun 1"
+      title="1. Tạo một cluster Kubernetes" >}}
+
+  {{< tutorials/module
+      path="/docs/tutorials/kubernetes-basics/deploy-app/deploy-intro/"
+      image="/docs/tutorials/kubernetes-basics/public/images/module_02.svg?v=1469803628347"
+      alt="Mô-đun 2"
+      title="2. Triển khai một ứng dụng" >}}
+
+  {{< tutorials/module
+      path="/docs/tutorials/kubernetes-basics/explore/explore-intro/"
+      image="/docs/tutorials/kubernetes-basics/public/images/module_03.svg?v=1469803628347"
+      alt="Mô-đun 3"
+      title="3. Khám phá ứng dụng" >}}
+
+  {{< tutorials/module
       path="/docs/tutorials/kubernetes-basics/expose/expose-intro/"
       image="/docs/tutorials/kubernetes-basics/public/images/module_04.svg?v=1469803628347"
       alt="Mô-đun 4"
       title="4. Công khai ứng dụng ra bên ngoài" >}}
+
+  {{< tutorials/module
+      path="/docs/tutorials/kubernetes-basics/scale/scale-intro/"
+      image="/docs/tutorials/kubernetes-basics/public/images/module_05.svg?v=1469803628347"
+      alt="Mô-đun 5"
+      title="5. Mở rộng ứng dụng" >}}
+
+  {{< tutorials/module
+      path="/docs/tutorials/kubernetes-basics/update/update-intro/"
+      image="/docs/tutorials/kubernetes-basics/public/images/module_06.svg?v=1469803628347"
+      alt="Mô-đun 6"
+      title="6. Cập nhật ứng dụng" >}}
 {{< /tutorials/modules >}}
 
 ## {{% heading "whatsnext" %}}
