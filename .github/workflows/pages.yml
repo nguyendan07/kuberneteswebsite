@@ -39,10 +39,11 @@ concurrency:
 env:
   UPSTREAM_REPO: kubernetes/website
   UPSTREAM_BRANCH: main
-  # 002 is based on 001, so merging 002 alone also brings in the orphan-page cleanup.
+  # 003 is based on 002, which is based on 001, so merging 003 alone also brings in the
+  # stub-page translations (002) and the orphan-page cleanup (001).
   # Your unmerged work, applied on top of upstream. A branch that conflicts or no longer
   # exists is skipped with a warning; the site is still deployed.
-  MERGE_BRANCHES: "002-complete-vi-stub-pages"
+  MERGE_BRANCHES: "003-sync-outdated-vi-pages"
   SEGMENT: vi
   FALLBACK_ORIGIN: https://kubernetes.io
 
