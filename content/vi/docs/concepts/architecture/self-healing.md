@@ -33,7 +33,7 @@ Dưới đây là một số thành phần chính cung cấp khả năng tự ph
 
 - **[kubelet](/docs/concepts/architecture/#kubelet):** Đảm bảo rằng các container đang chạy, và khởi động lại những container bị lỗi.
 
-- **ReplicaSet, StatefulSet và DaemonSet controller:** Duy trì số lượng replica Pod mong muốn.
+- **Deployment (thông qua ReplicaSet), ReplicaSet, StatefulSet và DaemonSet controller:** Duy trì số lượng replica Pod mong muốn.
 
 - **PersistentVolume controller:** Quản lý việc gắn kết và tháo gỡ volume cho các stateful workload.
 

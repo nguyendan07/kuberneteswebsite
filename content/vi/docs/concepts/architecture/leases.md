@@ -9,34 +9,60 @@ weight: 30
 
 <!-- overview -->
 
-Trong các hệ thống phân tán, Kubernetes sử dụng cơ chế  _leases_ (giữ quyền tạm thời) để khóa tài nguyên dùng chung và điều phối hoạt động giữa các thành phần trong cụm. Trong Kubernetes, lease được biểu diễn bằng các đối tượng [Lease](/docs/reference/kubernetes-api/cluster-resources/lease-v1/) thuộc API group `coordination.k8s.io` {{< glossary_tooltip text="API Group" term_id="api-group" >}}, Những đối tượng này đóng vai trò quan trọng trong hệ thống, ví dụ như theo dõi trạng thái node (heartbeat) và cơ chế bầu chọn leader giữa các thành phần nội bộ.
+Các hệ thống phân tán thường cần đến _lease_, một cơ chế dùng để khóa tài nguyên dùng chung
+và điều phối hoạt động giữa các thành viên trong một tập hợp.
+Trong Kubernetes, khái niệm lease được biểu diễn bởi các đối tượng [Lease](/docs/reference/kubernetes-api/cluster-resources/lease-v1/)
+trong {{< glossary_tooltip text="API Group" term_id="api-group" >}} `coordination.k8s.io`,
+được sử dụng cho các khả năng thiết yếu của hệ thống như node heartbeat và bầu chọn leader (leader election) ở cấp thành phần.
 
 <!-- body -->
 
 ## Node heartbeats {#node-heart-beats}
 
-Kubernetes sử dụng Lease API để truyền tín hiệu heartbeat từ kubelet về Kubernetes API server. Với mỗi đối tượng `Node`, sẽ có một đối tượng `Lease` tương ứng (có cùng tên) nằm trong namespace `kube-node-lease`. Ở tầng bên dưới, mỗi lần kubelet gửi heartbeat thực chất là một lệnh **update** lên đối tượng `Lease`, cập nhật trường `spec.renewTime`. Control plane của Kubernetes sẽ dựa vào dấu thời gian trong trường này để xác định `node` đó còn hoạt động hay không.
+Kubernetes sử dụng Lease API để truyền tín hiệu node heartbeat từ kubelet tới Kubernetes API server.
+Với mỗi `Node`, có một đối tượng `Lease` với tên tương ứng trong namespace `kube-node-lease`.
+Ở tầng bên dưới, mỗi lần kubelet gửi heartbeat là một yêu cầu **update** lên đối tượng `Lease` này, cập nhật
+trường `spec.renewTime` của Lease. Control plane của Kubernetes sử dụng dấu thời gian của trường này
+để xác định tính khả dụng của `Node` đó.
 
-Xem [Node Lease objects](/docs/concepts/architecture/nodes/#node-heartbeats) để biết thêm chi tiết.
+Xem [Các đối tượng Node Lease](/docs/concepts/architecture/nodes/#node-heartbeats) để biết thêm chi tiết.
 
-## Leader election
+## Bầu chọn leader (Leader election) {#leader-election}
 
-Kubernetes cũng sử dụng Lease để đảm bảo rằng chỉ một phiên bản duy nhất của một thành phần có thể hoạt động tại một thời điểm.
-Cơ chế này được áp dụng cho các thành phần của control plane như `kube-controller-manager` và `kube-scheduler` trong các cấu hình HA (High Availability) — nơi chỉ một phiên bản của thành phần đó được phép hoạt động chính, còn các phiên bản còn lại sẽ ở chế độ chờ.
+Kubernetes cũng sử dụng Lease để đảm bảo chỉ có một phiên bản duy nhất của một thành phần đang chạy tại bất kỳ thời điểm nào.
+Cơ chế này được dùng bởi các thành phần của control plane như `kube-controller-manager` và `kube-scheduler` trong
+các cấu hình HA (High Availability), nơi chỉ một phiên bản của thành phần chạy chính trong khi các phiên bản
+còn lại ở chế độ chờ (stand-by).
 
-Đọc thêm tại [coordinated leader election](/docs/concepts/cluster-administration/coordinated-leader-election) để tìm hiểu cách Kubernetes sử dụng Lease API để chọn phiên bản nào sẽ đóng vai trò leader.
+Đọc [bầu chọn leader có điều phối (coordinated leader election)](/docs/concepts/cluster-administration/coordinated-leader-election)
+để tìm hiểu cách Kubernetes xây dựng trên Lease API để chọn phiên bản thành phần nào
+đóng vai trò leader.
 
-## API server identity
+### Giải phóng khóa của kube-controller-manager khi thoát {#kube-controller-manager-lock-release-on-exit}
+
+{{< feature-state feature_gate_name="ControllerManagerReleaseLeaderElectionLockOnExit" >}}
+
+Khi feature gate `ControllerManagerReleaseLeaderElectionLockOnExit` được bật,
+`kube-controller-manager` sẽ chủ động giải phóng khóa bầu chọn leader của nó trong quá trình
+chuyển giao leader, thay vì chờ TTL của khóa hết hạn. Điều này cho phép
+bầu chọn leader mới nhanh hơn, giảm độ trễ khi chuyển giao leader.
+
+## Danh tính API server (API server identity) {#api-server-identity}
 
 {{< feature-state feature_gate_name="APIServerIdentity" >}}
 
-Từ phiên bản Kubernetes v1.26, mỗi `kube-apiserver` sẽ sử dụng Lease API để công bố danh tính của mình với phần còn lại của hệ thống.Mặc dù việc này chưa mang lại lợi ích trực tiếp, nhưng nó cung cấp một cơ chế để các thành phần khác có thể phát hiện được có bao nhiêu phiên bản `kube-apiserver` đang hoạt động trong control plane. Việc tồn tại các Lease của kube-apiserver giúp chuẩn bị cho các tính năng trong tương lai, nơi các kube-apiserver có thể cần phối hợp hoạt động với nhau.
+Từ Kubernetes v1.26, mỗi `kube-apiserver` sử dụng Lease API để công bố danh tính của mình tới
+phần còn lại của hệ thống. Mặc dù không đặc biệt hữu ích khi đứng một mình, cơ chế này cung cấp cách để các client
+khám phá có bao nhiêu phiên bản `kube-apiserver` đang vận hành control plane của Kubernetes.
+Sự tồn tại của các lease cho kube-apiserver mở đường cho các tính năng tương lai có thể cần sự phối hợp giữa
+các kube-apiserver với nhau.
 
-Bạn có thể kiểm tra các Lease này trong namespace kube-system, với tên theo dạng `apiserver-<sha256-hash>`. Hoặc sử dụng label để lọc `apiserver.kubernetes.io/identity=kube-apiserver`:
+Bạn có thể kiểm tra các Lease thuộc sở hữu của từng kube-apiserver bằng cách tìm các đối tượng lease trong namespace `kube-system`
+với tên `apiserver-<sha256-hash>`. Ngoài ra, bạn có thể dùng label selector `apiserver.kubernetes.io/identity=kube-apiserver`:
 
 ```shell
 kubectl -n kube-system get lease -l apiserver.kubernetes.io/identity=kube-apiserver
-``` 
+```
 ```
 NAME                                        HOLDER                                                                           AGE
 apiserver-07a5ea9b9b072c4a5f3d1c3702        apiserver-07a5ea9b9b072c4a5f3d1c3702_0c8914f7-0f35-440e-8676-7844977d3a05        5m33s
@@ -44,8 +70,11 @@ apiserver-7be9e061c59d368b3ddaf1376e        apiserver-7be9e061c59d368b3ddaf1376e
 apiserver-1dfef752bcb36637d2763d1868        apiserver-1dfef752bcb36637d2763d1868_c5ffa286-8a9a-45d4-91e7-61118ed58d2e        4m43s
 
 ```
-Chuỗi SHA256 hash được sử dụng trong tên của đối tượng Lease được tính dựa trên hostname của hệ điều hành mà kube-apiserver nhìn thấy. Do đó, mỗi kube-apiserver cần được cấu hình với một hostname duy nhất trong cụm Kubernetes để tránh xung đột.
-Khi có một instance mới của kube-apiserver được khởi động và sử dụng cùng hostname với một instance trước đó, nó sẽ tiếp quản Lease đã có sẵn bằng cách ghi đè holder identity, thay vì tạo một Lease mới.Bạn có thể kiểm tra hostname mà kube-apiserver đang sử dụng bằng cách tra nhãn `kubernetes.io/hostname` trên node hoặc pod tương ứng:
+
+Chuỗi băm SHA256 dùng trong tên lease dựa trên hostname của hệ điều hành mà API server đó nhìn thấy. Mỗi kube-apiserver nên được
+cấu hình để sử dụng một hostname duy nhất trong cluster. Các phiên bản kube-apiserver mới sử dụng cùng hostname
+sẽ tiếp quản các Lease hiện có bằng một holder identity mới, thay vì khởi tạo các đối tượng Lease mới. Bạn có thể kiểm tra
+hostname mà kube-apiserver đang dùng bằng cách xem giá trị của label `kubernetes.io/hostname`:
 
 ```shell
 kubectl -n kube-system get lease apiserver-07a5ea9b9b072c4a5f3d1c3702 -o yaml
@@ -67,21 +96,25 @@ spec:
   leaseDurationSeconds: 3600
   renewTime: "2023-07-04T21:58:48.065888Z"
 ```
-Các Lease đã hết hạn từ những kube-apiserver không còn tồn tại sẽ được thu gom tự động (garbage collect) bởi các kube-apiserver mới sau 1 giờ.
 
-Bạn có thể tắt cơ chế Lease định danh của API server bằng cách vô hiệu hóa feature gate APIServerIdentity.
-Xem thêm tại [feature gate](/docs/reference/command-line-tools-reference/feature-gates/).
+Các lease đã hết hạn từ những kube-apiserver không còn tồn tại sẽ được các kube-apiserver mới thu gom rác (garbage collect) sau 1 giờ.
+
+Bạn có thể tắt các lease định danh API server bằng cách vô hiệu hóa
+[feature gate](/docs/reference/command-line-tools-reference/feature-gates/) `APIServerIdentity`.
 
 ## Workloads {#custom-workload}
 
-Bạn có thể tự định nghĩa và sử dụng Lease cho chính workload của mình.
-Ví dụ: bạn có thể chạy một {{< glossary_tooltip term_id="controller" text="controller" >}} tùy chỉnh, trong đó một bản sao chính (primary hoặc leader) sẽ thực hiện các thao tác mà các bản sao còn lại không thực hiện.
-Bạn định nghĩa một đối tượng Lease để các bản sao của controller có thể chọn hoặc bầu chọn ra leader, sử dụng Kubernetes API để phối hợp hoạt động.
-Nếu bạn sử dụng Lease, cách thực hiện tốt là đặt tên Lease sao cho dễ liên kết với sản phẩm hoặc thành phần sử dụng nó.
-Ví dụ: nếu bạn có một thành phần tên là Example Foo, thì nên đặt Lease là `example-foo`.
+Workload của riêng bạn cũng có thể tự định nghĩa cách sử dụng Lease. Ví dụ, bạn có thể chạy một
+{{< glossary_tooltip term_id="controller" text="controller" >}} tùy chỉnh trong đó một thành viên chính (primary hoặc leader)
+thực hiện các thao tác mà các thành viên ngang hàng không làm. Bạn định nghĩa một Lease để các bản sao controller có thể chọn
+hoặc bầu chọn ra một leader, sử dụng Kubernetes API để phối hợp.
+Nếu bạn sử dụng Lease, thực hành tốt nhất là đặt tên cho Lease sao cho gắn liền rõ ràng với
+sản phẩm hoặc thành phần đó. Ví dụ, nếu bạn có một thành phần tên là Example Foo, hãy dùng Lease tên là
+`example-foo`.
 
-Nếu người vận hành cluster hoặc người dùng cuối có thể triển khai nhiều phiên bản của cùng một thành phần, hãy chọn một tiền tố tên riêng biệt và áp dụng một cơ chế (chẳng hạn như hash của tên Deployment) để tránh trùng tên Lease.
+Nếu người vận hành cluster hoặc người dùng cuối khác có thể triển khai nhiều phiên bản của một thành phần, hãy chọn một
+tiền tố tên và áp dụng một cơ chế (chẳng hạn như băm tên của Deployment) để tránh trùng tên
+cho các Lease.
 
-Bạn cũng có thể sử dụng một cách tiếp cận khác, miễn là đạt được mục tiêu chung:
-các phần mềm khác nhau không gây xung đột với nhau khi sử dụng Lease.
-
+Bạn có thể sử dụng một cách tiếp cận khác miễn là đạt được cùng kết quả: các sản phẩm phần mềm khác nhau
+không xung đột với nhau.
